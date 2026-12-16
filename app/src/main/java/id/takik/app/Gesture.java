@@ -1,7 +1,7 @@
 package id.takik.app;
 
 enum Gesture {
-    TAP("tap", "Ketuk sekali", "none"),
+    TAP("tap", "Ketuk sekali", "menu"),
     DOUBLE("double", "Ketuk dua kali", "torch"),
     LONG("long", "Tekan lama", "screenshot"),
     LEFT("left", "Geser ke kiri", "none"),

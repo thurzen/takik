@@ -19,7 +19,7 @@ final class NotchView extends View {
     private final Listener listener;
     private final Paint outline = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final float density, slop, swipe;
-    private float downX, downY, lastDx, lastDy;
+    private float downX, downY;
     private boolean consumed, moved, waitingSecond, secondTap, editing;
 
     private final Runnable longPress = () -> {
@@ -63,7 +63,6 @@ final class NotchView extends View {
                 downX = e.getRawX();
                 downY = e.getRawY();
                 consumed = moved = false;
-                lastDx = lastDy = 0;
                 secondTap = waitingSecond;
                 waitingSecond = false;
                 removeCallbacks(singleTap);
@@ -72,8 +71,6 @@ final class NotchView extends View {
             case MotionEvent.ACTION_MOVE:
                 if (consumed) return true;
                 float dx = e.getRawX() - downX, dy = e.getRawY() - downY;
-                lastDx = dx;
-                lastDy = dy;
                 if (!moved && Math.hypot(dx, dy) > slop) {
                     moved = true;
                     removeCallbacks(longPress);
@@ -82,8 +79,10 @@ final class NotchView extends View {
             case MotionEvent.ACTION_UP:
                 removeCallbacks(longPress);
                 if (consumed) return true;
-                if (moved) {
-                    swipe(e.getRawX() - downX, e.getRawY() - downY);
+                // Geseran cepat bisa berakhir tanpa satu pun ACTION_MOVE, jadi jaraknya dihitung lagi di sini.
+                float totalX = e.getRawX() - downX, totalY = e.getRawY() - downY;
+                if (moved || Math.hypot(totalX, totalY) > slop) {
+                    swipe(totalX, totalY);
                 } else if (secondTap) {
                     fire(Gesture.DOUBLE);
                 } else if (listener.isUsed(Gesture.DOUBLE)) {
@@ -97,7 +96,8 @@ final class NotchView extends View {
                 // Sistem mengambil alih sentuhan yang turun dari tepi atas setelah beberapa piksel,
                 // jadi gerak turun sekecil apa pun di sini berarti geser ke bawah. Ditunda karena
                 // panel notifikasi langsung tertutup lagi selama jari masih menempel.
-                boolean down = !consumed && lastDy > Math.abs(lastDx);
+                boolean down = !consumed
+                    && e.getRawY() - downY > Math.abs(e.getRawX() - downX);
                 cancelPending();
                 if (down) postDelayed(takenOverSwipe, TAKEOVER_DELAY_MS);
                 return true;

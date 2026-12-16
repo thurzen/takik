@@ -7,6 +7,7 @@ import android.content.pm.PackageManager;
 import android.content.pm.ResolveInfo;
 import android.content.res.ColorStateList;
 import android.graphics.Typeface;
+import android.graphics.drawable.Drawable;
 import android.graphics.drawable.GradientDrawable;
 import android.graphics.drawable.RippleDrawable;
 import android.net.Uri;
@@ -23,18 +24,20 @@ import android.widget.SeekBar;
 import android.widget.Switch;
 import android.widget.TextView;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.EnumMap;
 import java.util.List;
 import java.util.Map;
+import java.util.function.Consumer;
 
 public final class MainActivity extends Activity implements NotchService.Monitor {
     private static final int MATCH = ViewGroup.LayoutParams.MATCH_PARENT;
     private static final int WRAP = ViewGroup.LayoutParams.WRAP_CONTENT;
 
     private final Map<Gesture, TextView> values = new EnumMap<>(Gesture.class);
-    private LinearLayout root, setup, areaBox;
+    private LinearLayout root, setup, areaBox, menuBox;
     private TextView status;
-    private Button off;
+    private Button off, tryMenu;
 
     @Override protected void onCreate(Bundle b) {
         super.onCreate(b);
@@ -53,6 +56,7 @@ public final class MainActivity extends Activity implements NotchService.Monitor
 
         buildSetup();
         buildGestures();
+        buildMenu();
         buildArea();
         buildOptions();
     }
@@ -92,13 +96,103 @@ public final class MainActivity extends Activity implements NotchService.Monitor
             TextView value = text("", 15, R.color.accent, false);
             values.put(g, value);
             row.addView(value);
-            row.setOnClickListener(v -> pickAction(g));
+            row.setOnClickListener(v -> pickAction(g.label, Prefs.action(this, g), false, a -> save(g, a)));
             if (g.ordinal() > 0) box.addView(divider());
             box.addView(row);
         }
         root.addView(box);
         root.addView(text("Ketuk sekali merespons sedikit lebih lambat selama ketuk dua kali dipakai, karena Takik menunggu ketukan kedua.",
             14, R.color.muted, false), margins(0, 10, 0, 0));
+    }
+
+    private void buildMenu() {
+        root.addView(heading("Menu pintasan"));
+        root.addView(text("Terbuka lewat gestur yang aksinya “Menu pintasan”. Ketuk isinya untuk mengganti, memindah, atau menghapus.",
+            15, R.color.muted, false), margins(0, 0, 0, 10));
+        menuBox = column();
+        menuBox.setBackground(card());
+        menuBox.setClipToOutline(true);
+        root.addView(menuBox);
+        tryMenu = button("Coba menu", false);
+        tryMenu.setOnClickListener(v -> {
+            if (NotchService.instance != null) NotchService.instance.showMenu();
+        });
+        root.addView(tryMenu);
+    }
+
+    private void fillMenu() {
+        menuBox.removeAllViews();
+        List<String> items = Prefs.menu(this);
+        for (int i = 0; i < items.size(); i++) {
+            int at = i;
+            TextView row = menuRow(Actions.shortLabel(this, items.get(i)), Actions.icon(this, items.get(i)), R.color.text);
+            row.setOnClickListener(v -> editMenuItem(at));
+            menuBox.addView(row);
+            menuBox.addView(divider());
+        }
+        if (items.size() < Prefs.MENU_MAX) {
+            TextView add = menuRow("Tambah pintasan", null, R.color.accent);
+            add.setOnClickListener(v -> pickAction("Tambah pintasan", null, true, a -> {
+                List<String> l = Prefs.menu(this);
+                l.add(a);
+                saveMenu(l);
+            }));
+            menuBox.addView(add);
+        } else {
+            menuBox.addView(menuRow("Menu penuh, maksimal " + Prefs.MENU_MAX + " pintasan", null, R.color.muted));
+        }
+    }
+
+    private TextView menuRow(String label, Drawable icon, int color) {
+        TextView t = text(label, 16, color, false);
+        t.setGravity(Gravity.CENTER_VERTICAL);
+        t.setMinHeight(dp(56));
+        t.setPadding(dp(18), dp(8), dp(18), dp(8));
+        t.setBackground(ripple(null));
+        if (icon != null) {
+            icon.setBounds(0, 0, dp(24), dp(24));
+            t.setCompoundDrawablesRelative(icon, null, null, null);
+            t.setCompoundDrawablePadding(dp(16));
+        }
+        return t;
+    }
+
+    private void editMenuItem(int at) {
+        List<String> items = Prefs.menu(this);
+        List<String> labels = new ArrayList<>();
+        List<Runnable> jobs = new ArrayList<>();
+        labels.add("Ganti");
+        jobs.add(() -> pickAction("Ganti pintasan", items.get(at), true, a -> {
+            items.set(at, a);
+            saveMenu(items);
+        }));
+        if (at > 0) {
+            labels.add("Pindah ke atas");
+            jobs.add(() -> {
+                Collections.swap(items, at, at - 1);
+                saveMenu(items);
+            });
+        }
+        if (at < items.size() - 1) {
+            labels.add("Pindah ke bawah");
+            jobs.add(() -> {
+                Collections.swap(items, at, at + 1);
+                saveMenu(items);
+            });
+        }
+        labels.add("Hapus dari menu");
+        jobs.add(() -> {
+            items.remove(at);
+            saveMenu(items);
+        });
+        new AlertDialog.Builder(this).setTitle(Actions.shortLabel(this, items.get(at)))
+            .setItems(labels.toArray(new String[0]), (d, i) -> jobs.get(i).run())
+            .setNegativeButton("Batal", null).show();
+    }
+
+    private void saveMenu(List<String> items) {
+        Prefs.setMenu(this, items);
+        fillMenu();
     }
 
     private void buildArea() {
@@ -181,25 +275,26 @@ public final class MainActivity extends Activity implements NotchService.Monitor
         return s;
     }
 
-    private void pickAction(Gesture g) {
-        String now = Prefs.action(this, g);
-        String[] labels = new String[Actions.ALL.length];
-        int checked = 0;
-        for (int i = 0; i < labels.length; i++) {
-            String id = Actions.ALL[i][0];
-            labels[i] = Actions.ALL[i][1];
-            if (id.equals(now) || id.equals(Actions.APP) && now.startsWith(Actions.APP)) checked = i;
+    /** Untuk isi menu, pilihan "Tidak ada" dan menu itu sendiri disembunyikan. */
+    private void pickAction(String title, String now, boolean forMenu, Consumer<String> done) {
+        List<String> ids = new ArrayList<>(), labels = new ArrayList<>();
+        int checked = -1;
+        for (String[] a : Actions.ALL) {
+            if (forMenu && ("none".equals(a[0]) || Actions.MENU.equals(a[0]))) continue;
+            if (a[0].equals(now) || now != null && a[0].equals(Actions.APP) && now.startsWith(Actions.APP)) checked = ids.size();
+            ids.add(a[0]);
+            labels.add(a[1]);
         }
-        new AlertDialog.Builder(this).setTitle(g.label)
-            .setSingleChoiceItems(labels, checked, (d, i) -> {
+        new AlertDialog.Builder(this).setTitle(title)
+            .setSingleChoiceItems(labels.toArray(new String[0]), checked, (d, i) -> {
                 d.dismiss();
-                if (Actions.ALL[i][0].equals(Actions.APP)) pickApp(g);
-                else save(g, Actions.ALL[i][0]);
+                if (ids.get(i).equals(Actions.APP)) pickApp(done);
+                else done.accept(ids.get(i));
             })
             .setNegativeButton("Batal", null).show();
     }
 
-    private void pickApp(Gesture g) {
+    private void pickApp(Consumer<String> done) {
         new Thread(() -> {
             PackageManager pm = getPackageManager();
             List<String[]> apps = new ArrayList<>();
@@ -214,7 +309,7 @@ public final class MainActivity extends Activity implements NotchService.Monitor
             runOnUiThread(() -> {
                 if (isFinishing() || isDestroyed()) return;
                 new AlertDialog.Builder(this).setTitle("Pilih aplikasi")
-                    .setItems(labels, (d, i) -> save(g, apps.get(i)[1]))
+                    .setItems(labels, (d, i) -> done.accept(apps.get(i)[1]))
                     .setNegativeButton("Batal", null).show();
             });
         }).start();
@@ -238,6 +333,7 @@ public final class MainActivity extends Activity implements NotchService.Monitor
         super.onResume();
         NotchService.monitor = this;
         updateValues();
+        fillMenu();
         onServiceChanged();
     }
 
@@ -255,6 +351,7 @@ public final class MainActivity extends Activity implements NotchService.Monitor
         boolean on = NotchService.instance != null;
         status.setText(on ? "Aktif. Coba gestur di sekitar kamera." : "Belum aktif. Nyalakan layanan Takik dulu.");
         setup.setVisibility(on ? View.GONE : View.VISIBLE);
+        tryMenu.setVisibility(on ? View.VISIBLE : View.GONE);
         off.setVisibility(on ? View.VISIBLE : View.GONE);
         refreshService();
     }

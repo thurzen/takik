@@ -7,6 +7,9 @@ import android.graphics.Rect;
 import android.hardware.display.DisplayManager;
 import android.view.Display;
 import android.view.DisplayCutout;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.List;
 
 final class Prefs {
     static final String W = "area_w", H = "area_h", X = "area_x", Y = "area_y";
@@ -24,6 +27,20 @@ final class Prefs {
 
     static void setAction(Context c, Gesture g, String action) {
         of(c).edit().putString("g_" + g.key, action).apply();
+    }
+
+    static final int MENU_MAX = 12;
+    private static final String MENU = "menu_items";
+    private static final String MENU_DEFAULT =
+        "torch\nscreenshot\nrecord_audio\ncamera\nnotifications\nquick_settings\nvibrate_mode\nlock";
+
+    static List<String> menu(Context c) {
+        String s = of(c).getString(MENU, MENU_DEFAULT);
+        return s.isEmpty() ? new ArrayList<>() : new ArrayList<>(Arrays.asList(s.split("\n")));
+    }
+
+    static void setMenu(Context c, List<String> items) {
+        of(c).edit().putString(MENU, String.join("\n", items)).apply();
     }
 
     /** Ukuran area dalam dp; nilai yang belum diatur dihitung dari posisi kamera. */

@@ -27,12 +27,14 @@ public final class NotchService extends AccessibilityService implements NotchVie
     private WindowManager wm;
     private NotchView view;
     private Actions actions;
+    private MenuPanel menu;
 
     @Override protected void onServiceConnected() {
         release();
         instance = this;
         wm = getSystemService(WindowManager.class);
         actions = new Actions(this);
+        menu = new MenuPanel(this, wm, actions::run);
         refresh();
         if (monitor != null) monitor.onServiceChanged();
     }
@@ -81,12 +83,20 @@ public final class NotchService extends AccessibilityService implements NotchVie
             getSystemService(Vibrator.class)
                 .vibrate(VibrationEffect.createPredefined(VibrationEffect.EFFECT_CLICK));
         }
-        actions.run(Prefs.action(this, g));
+        String action = Prefs.action(this, g);
+        if (Actions.MENU.equals(action)) menu.toggle();
+        else actions.run(action);
+    }
+
+    void showMenu() {
+        menu.toggle();
     }
 
     @Override public void onConfigurationChanged(Configuration c) {
         super.onConfigurationChanged(c);
-        if (instance == this) refresh();
+        if (instance != this) return;
+        menu.dismiss();
+        refresh();
     }
 
     private void removeView() {
@@ -95,6 +105,8 @@ public final class NotchService extends AccessibilityService implements NotchVie
     }
 
     private void release() {
+        if (menu != null) menu.dismiss();
+        menu = null;
         removeView();
         if (actions != null) actions.release();
         actions = null;
