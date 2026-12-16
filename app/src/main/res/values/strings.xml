@@ -1,0 +1,4 @@
+<resources>
+    <string name="app_name">Takik</string>
+    <string name="service_desc">Menangkap sentuhan di sekitar kamera depan lalu menjalankan aksi yang kamu pilih, misalnya senter atau screenshot. Takik tidak membaca isi layar dan tidak punya akses internet.</string>
+</resources>

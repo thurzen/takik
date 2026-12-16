@@ -1,0 +1,19 @@
+plugins { id 'com.android.application' }
+android {
+    namespace 'id.takik.app'
+    compileSdk 34
+    defaultConfig {
+        applicationId 'id.takik.app'
+        minSdk 29
+        targetSdk 34
+        versionCode 2
+        versionName '1.1'
+    }
+    buildTypes {
+        release {
+            // Pemakaian pribadi: pakai kunci debug lokal. Ganti sebelum rilis ke publik.
+            signingConfig signingConfigs.debug
+        }
+    }
+    compileOptions { sourceCompatibility 17; targetCompatibility 17 }
+}
