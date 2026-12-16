@@ -61,3 +61,7 @@ Perlu JDK 17 dan Android SDK 34.
 ```
 
 Hasilnya ada di `app/build/outputs/apk/release/`. Build ini memakai kunci debug di komputermu, jadi tidak bisa dipasang di atas APK dari halaman rilis. Takik ditulis dengan Java tanpa pustaka tambahan.
+
+## Lisensi
+
+[MIT](LICENSE). Bebas dipakai, diubah, dan disebarkan selama pemberitahuan hak ciptanya ikut disertakan.
