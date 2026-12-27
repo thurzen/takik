@@ -47,7 +47,7 @@ Glance meminta izin kalender dan aktivitas fisik kalau kamu menekan tombolnya.
 | Notifikasi | Menampilkan tombol berhenti selama merekam |
 | Getar | Getaran singkat saat gestur dikenali |
 
-Aksesibilitas adalah izin yang sensitif, jadi Takik membatasinya: layanannya [tidak meminta akses ke isi layar dan tidak menerima kejadian dari aplikasi lain](app/src/main/res/xml/notch_service.xml). Takik juga [tidak punya izin internet](app/src/main/AndroidManifest.xml), jadi tidak bisa mengirim data ke mana pun lewat jaringan.
+Aksesibilitas adalah izin yang sensitif, jadi Takik membatasinya: layanannya [tidak meminta akses ke isi layar dan tidak menerima kejadian dari aplikasi lain](app/src/main/res/xml/notch_service.xml). Takik punya izin internet hanya untuk [mencari lirik](app/src/main/java/id/takik/app/Lyrics.java): selama panel lirik dibuka, judul, artis, dan durasi lagu dikirim ke [lrclib.net](https://lrclib.net). Tidak ada data lain yang dikirim.
 
 ## Kalau ada masalah
 

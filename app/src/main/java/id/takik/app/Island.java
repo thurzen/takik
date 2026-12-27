@@ -19,6 +19,8 @@ import android.graphics.Bitmap;
 import android.graphics.Outline;
 import android.graphics.Typeface;
 import android.graphics.PixelFormat;
+import android.graphics.PorterDuff;
+import android.graphics.PorterDuffColorFilter;
 import android.graphics.Rect;
 import android.graphics.drawable.GradientDrawable;
 import android.hardware.Sensor;
@@ -35,6 +37,7 @@ import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
+import android.os.SystemClock;
 import android.provider.CalendarContract;
 import android.service.notification.StatusBarNotification;
 import android.text.TextUtils;
@@ -84,6 +87,10 @@ final class Island {
     private boolean mediaCard, glanceCard;
     private String charging;
     private MediaController player;
+    private String mediaKey;
+    private ImageView playButton;
+    private Bars mediaBars;
+    private boolean lyricsOn;
 
     private final MediaController.Callback playerCallback = new MediaController.Callback() {
         @Override public void onPlaybackStateChanged(PlaybackState s) { mediaChanged(); }
@@ -101,7 +108,7 @@ final class Island {
             }
             Intent b = c.registerReceiver(null, new IntentFilter(Intent.ACTION_BATTERY_CHANGED));
             if (b == null) return;
-            charging = "Mengisi " + percent(b) + "%";
+            charging = percent(b) + "%";
             refresh();
             handler.postDelayed(() -> { charging = null; refresh(); }, CHARGE_MS);
         }
@@ -152,7 +159,11 @@ final class Island {
     }
 
     private void mediaChanged() {
-        if (mediaCard) showMedia();
+        if (mediaCard) {
+            // Lagu yang sama: cukup ganti ikon, supaya kartu dan lirik tidak dibangun ulang.
+            if (key().equals(mediaKey)) showPlaying();
+            else showMedia();
+        }
         refresh();
     }
 
@@ -190,6 +201,11 @@ final class Island {
         Bitmap art = charging == null ? art() : null;
         if (art != null) left.setImageBitmap(art);
         rounded(left, 7);
+        if (charging != null) {
+            Glyph bolt = new Glyph(Glyph.BOLT, dp(16));
+            bolt.setColorFilter(new PorterDuffColorFilter(service.getColor(R.color.pill_accent), PorterDuff.Mode.SRC_IN));
+            left.setImageDrawable(bolt);
+        }
         row.addView(left, new LinearLayout.LayoutParams(dp(22), dp(22)));
         row.addView(new View(service), new LinearLayout.LayoutParams(0, 1, 1));
         if (charging != null) {
@@ -232,6 +248,7 @@ final class Island {
         if (big != null) {
             spring.to(1, 0.8f, () -> frost(true));
             card.removeAllViews();
+            surface.setArt(null);
             card.swipeable = true;
             card.onNext = card.onPrevious = null;
             MorphCard c = card;
@@ -247,7 +264,7 @@ final class Island {
         }
         removeSmall();
         card = new MorphCard(service);
-        card.setPadding(dp(18), dp(16), dp(18), dp(16));
+        card.setPadding(dp(18), dp(40), dp(18), dp(16));
         surface = new GlassSurface(dp(30), service.getResources().getDisplayMetrics().density);
         card.setBackground(surface);
         card.setClickable(true);
@@ -321,6 +338,7 @@ final class Island {
         frost.cancel();
         big.dismiss();
         big = null;
+        lyricsOn = false;
         card = null;
         mediaCard = glanceCard = false;
         shownKey = null;
@@ -346,30 +364,115 @@ final class Island {
         if (player == null) return;
         LinearLayout c = open();
         mediaCard = true;
+        mediaKey = key();
         MediaMetadata m = player.getMetadata();
+        CharSequence title = m == null ? null : m.getText(MediaMetadata.METADATA_KEY_TITLE);
+        CharSequence artist = m == null ? null : m.getText(MediaMetadata.METADATA_KEY_ARTIST);
+        long duration = m == null ? 0 : m.getLong(MediaMetadata.METADATA_KEY_DURATION);
         LinearLayout top = new LinearLayout(service);
         top.setGravity(Gravity.CENTER_VERTICAL);
         Bitmap art = art();
+        surface.setArt(art);
         if (art != null) {
             ImageView i = new ImageView(service);
             i.setImageBitmap(art);
-            LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(dp(56), dp(56));
+            i.setScaleType(ImageView.ScaleType.CENTER_CROP);
+            LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(dp(62), dp(62));
             p.setMarginEnd(dp(12));
-            rounded(i, 12);
+            rounded(i, 18);
             top.addView(i, p);
         }
         LinearLayout names = column();
-        names.addView(line(m == null ? null : m.getText(MediaMetadata.METADATA_KEY_TITLE), 16, FG));
-        names.addView(line(m == null ? null : m.getText(MediaMetadata.METADATA_KEY_ARTIST), 14, DIM));
+        names.addView(line(title, 17, FG));
+        names.addView(line(artist, 13, DIM));
         top.addView(names, new LinearLayout.LayoutParams(0, WRAP, 1));
+        mediaBars = new Bars(service);
+        top.addView(mediaBars, new LinearLayout.LayoutParams(dp(20), dp(22)));
+        TextView toggle = pill("Lirik", () -> {});
+        LinearLayout.LayoutParams tp = new LinearLayout.LayoutParams(dp(60), dp(40));
+        tp.setMarginStart(dp(10));
+        if (title != null) top.addView(toggle, tp);
         c.addView(top);
+        LinearLayout panel = column();
+        c.addView(panel);
+        MediaController p = player;
+        Runnable lyrics = () -> {
+            panel.removeAllViews();
+            toggle.setBackground(round(lyricsOn ? FG : FILL, 24));
+            toggle.setTextColor(lyricsOn ? 0xFF000000 : FG);
+            if (lyricsOn && title != null) addLyrics(panel, p, title.toString(), artist == null ? "" : artist.toString(), duration);
+        };
+        toggle.setOnClickListener(v -> {
+            lyricsOn = !lyricsOn;
+            lyrics.run();
+        });
+        lyrics.run();
         MediaController.TransportControls t = player.getTransportControls();
+        if (duration > 0) {
+            PlaybackState s = player.getPlaybackState();
+            boolean canSeek = s != null && (s.getActions() & PlaybackState.ACTION_SEEK_TO) != 0;
+            c.addView(new SeekLine(service, duration, () -> position(p), canSeek ? t::seekTo : null),
+                new LinearLayout.LayoutParams(MATCH, dp(40)));
+        }
+        playButton = glyph(Glyph.PLAY, "Putar", () -> { if (playing()) t.pause(); else t.play(); });
         c.addView(buttons(
             glyph(Glyph.PREVIOUS, "Sebelumnya", t::skipToPrevious),
-            glyph(playing() ? Glyph.PAUSE : Glyph.PLAY, playing() ? "Jeda" : "Putar", () -> { if (playing()) t.pause(); else t.play(); }),
+            playButton,
             glyph(Glyph.NEXT, "Berikutnya", t::skipToNext)));
+        showPlaying();
         card.onNext = t::skipToNext;
         card.onPrevious = t::skipToPrevious;
+    }
+
+    private void showPlaying() {
+        boolean on = playing();
+        if (playButton != null) {
+            playButton.setImageDrawable(new Glyph(on ? Glyph.PAUSE : Glyph.PLAY, dp(34)));
+            playButton.setContentDescription(on ? "Jeda" : "Putar");
+        }
+        if (mediaBars != null) mediaBars.still(!on);
+    }
+
+    private String key() {
+        MediaMetadata m = player == null ? null : player.getMetadata();
+        if (m == null) return "";
+        return m.getText(MediaMetadata.METADATA_KEY_TITLE) + "|" + m.getText(MediaMetadata.METADATA_KEY_ARTIST)
+            + "|" + m.getLong(MediaMetadata.METADATA_KEY_DURATION) + "|" + (art() != null);
+    }
+
+    private static long position(MediaController p) {
+        PlaybackState s = p.getPlaybackState();
+        if (s == null) return 0;
+        long at = s.getPosition();
+        if (s.getState() == PlaybackState.STATE_PLAYING) {
+            at += (long) ((SystemClock.elapsedRealtime() - s.getLastPositionUpdateTime()) * s.getPlaybackSpeed());
+        }
+        return Math.max(0, at);
+    }
+
+    private void addLyrics(LinearLayout panel, MediaController p, String title, String artist, long duration) {
+        LyricsView view = new LyricsView(service, () -> position(p), at -> p.getTransportControls().seekTo(at));
+        panel.addView(view, new LinearLayout.LayoutParams(MATCH, dp(172)));
+        Lyrics.find(title, artist, duration, r -> {
+            if (r.failed) {
+                view.show(r.synced, "Gagal mengambil lirik. Cek internet.");
+            } else if (r.synced.isEmpty() && !r.plain.isEmpty()) {
+                // Tanpa waktu per baris: tampilkan sebagai teks yang bisa digulir.
+                ScrollView scroll = new ScrollView(service) {
+                    @Override public boolean onInterceptTouchEvent(MotionEvent e) {
+                        getParent().requestDisallowInterceptTouchEvent(true);
+                        return super.onInterceptTouchEvent(e);
+                    }
+                };
+                TextView words = text(r.plain, 16, FG);
+                words.setLineSpacing(dp(6), 1);
+                scroll.addView(words);
+                panel.removeAllViews();
+                panel.addView(scroll, new LinearLayout.LayoutParams(MATCH, dp(172)));
+            } else {
+                view.show(r.synced, "Lirik tidak ditemukan");
+            }
+        });
     }
 
     // ---- Notifikasi dan telepon ----
@@ -658,7 +761,7 @@ final class Island {
 
     private ImageView glyph(int kind, String label, Runnable action) {
         ImageView v = new ImageView(service);
-        v.setImageDrawable(new Glyph(kind, dp(kind <= Glyph.PAUSE ? 30 : 26)));
+        v.setImageDrawable(new Glyph(kind, dp(kind <= Glyph.PAUSE ? 34 : 30)));
         v.setScaleType(ImageView.ScaleType.FIT_XY);
         v.setContentDescription(label);
         Press.on(v);

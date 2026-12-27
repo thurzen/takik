@@ -67,7 +67,7 @@ public final class MainActivity extends Activity implements NotchService.Monitor
         root.addView(heading("Pill"));
         root.addView(text("Notifikasi, musik, telepon, dan status charging di sekitar kamera. Saat pill kecil terlihat, "
             + "ketuk sekali membukanya. Akses notifikasi membuat Takik bisa membaca isi notifikasi, termasuk kode OTP. "
-            + "Isinya tidak disimpan ke penyimpanan, dan Takik tidak punya izin internet.", 15, R.color.muted, false), margins(0, 0, 0, 10));
+            + "Isinya tidak disimpan ke penyimpanan dan tidak dikirim ke mana pun. Internet hanya dipakai untuk lirik: saat kamu membuka lirik, judul, artis, dan durasi lagu dicari di lrclib.net.", 15, R.color.muted, false), margins(0, 0, 0, 10));
         LinearLayout box = column();
         box.setBackground(card());
         box.setClipToOutline(true);
@@ -109,7 +109,7 @@ public final class MainActivity extends Activity implements NotchService.Monitor
         setup.setBackground(card());
         setup.setPadding(dp(18), dp(18), dp(18), dp(10));
         setup.addView(text("Takik memakai izin Aksesibilitas untuk menangkap sentuhan di sekitar kamera dan menjalankan aksi sistem. "
-            + "Isi layar tidak dibaca, dan aplikasi ini tidak punya izin internet.", 15, R.color.text, false));
+            + "Isi layar tidak dibaca, dan internet hanya dipakai untuk mencari lirik lagu.", 15, R.color.text, false));
         Button open = button("Buka pengaturan Aksesibilitas", true);
         open.setOnClickListener(v -> startActivity(new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)));
         setup.addView(open, margins(0, 14, 0, 0));

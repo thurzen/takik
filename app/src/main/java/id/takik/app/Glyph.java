@@ -9,7 +9,7 @@ import android.graphics.drawable.Drawable;
 
 /** Ikon pemutar yang digambar sendiri, bersudut tumpul. */
 final class Glyph extends Drawable {
-    static final int PLAY = 0, PAUSE = 1, PREVIOUS = 2, NEXT = 3;
+    static final int PLAY = 0, PAUSE = 1, PREVIOUS = 2, NEXT = 3, BOLT = 4;
     private final int kind, size;
     private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
 
@@ -28,7 +28,17 @@ final class Glyph extends Drawable {
         c.scale(size, size);
         float stroke = paint.getStrokeWidth();
         paint.setStrokeWidth(0.08f);
-        if (kind == PAUSE) {
+        if (kind == BOLT) {
+            Path p = new Path();
+            p.moveTo(0.56f, 0.06f);
+            p.lineTo(0.18f, 0.58f);
+            p.lineTo(0.46f, 0.58f);
+            p.lineTo(0.42f, 0.94f);
+            p.lineTo(0.82f, 0.40f);
+            p.lineTo(0.52f, 0.40f);
+            p.close();
+            c.drawPath(p, paint);
+        } else if (kind == PAUSE) {
             c.drawRect(0.22f, 0.16f, 0.38f, 0.84f, paint);
             c.drawRect(0.62f, 0.16f, 0.78f, 0.84f, paint);
         } else if (kind == PLAY) {

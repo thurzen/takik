@@ -12,7 +12,7 @@ import android.service.notification.StatusBarNotification;
 import java.util.ArrayList;
 import java.util.List;
 
-/** Membaca notifikasi untuk pill. Semuanya hanya di memori; Takik tidak punya izin internet. */
+/** Membaca notifikasi untuk pill. Semuanya hanya di memori; isinya tidak pernah dikirim lewat jaringan. */
 public final class PillListener extends NotificationListenerService {
     static final int OFF = 0, TITLE = 1, FULL = 2;
     private static final int HISTORY_MAX = 30;
