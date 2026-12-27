@@ -179,7 +179,9 @@ final class Island {
 
     private int smallWidth() {
         Rect cut = Prefs.cutout(service);
-        return Math.min(Prefs.screen(service).x, (cut == null ? dp(40) : cut.width()) + dp(150));
+        // Saat tidak ada apa-apa, pill dibuat pendek supaya tidak menutupi status bar.
+        int extra = charging == null && !playing() ? dp(56) : dp(150);
+        return Math.min(Prefs.screen(service).x, (cut == null ? dp(40) : cut.width()) + extra);
     }
 
     private int smallTop() {
@@ -192,7 +194,6 @@ final class Island {
         boolean was = small != null;
         removeSmall();
         if (!enabled() || big != null || Prefs.screen(service).x > Prefs.screen(service).y) return;
-        if (charging == null && !playing()) return;
         LinearLayout row = new LinearLayout(service);
         row.setGravity(Gravity.CENTER_VERTICAL);
         row.setBackground(round(0xFF000000, 100));
@@ -208,11 +209,13 @@ final class Island {
         }
         row.addView(left, new LinearLayout.LayoutParams(dp(22), dp(22)));
         row.addView(new View(service), new LinearLayout.LayoutParams(0, 1, 1));
+        boolean idle = charging == null && !playing();
+        if (idle) left.setVisibility(View.INVISIBLE);
         if (charging != null) {
             TextView t = text(charging, 12, service.getColor(R.color.pill_accent));
             t.setFontFeatureSettings("tnum");
             row.addView(t);
-        } else {
+        } else if (!idle) {
             row.addView(new Bars(service), new LinearLayout.LayoutParams(dp(20), dp(18)));
         }
         WindowManager.LayoutParams lp = window(smallWidth(), dp(32), WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
@@ -419,6 +422,11 @@ final class Island {
             glyph(Glyph.PREVIOUS, "Sebelumnya", t::skipToPrevious),
             playButton,
             glyph(Glyph.NEXT, "Berikutnya", t::skipToNext)));
+        TextView glance = pill("Glance", this::showGlance);
+        LinearLayout.LayoutParams gp = new LinearLayout.LayoutParams(dp(110), dp(40));
+        gp.gravity = Gravity.CENTER_HORIZONTAL;
+        gp.topMargin = dp(10);
+        c.addView(glance, gp);
         showPlaying();
         card.onNext = t::skipToNext;
         card.onPrevious = t::skipToPrevious;
