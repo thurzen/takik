@@ -28,14 +28,27 @@ public final class NotchService extends AccessibilityService implements NotchVie
     private NotchView view;
     private Actions actions;
     private MenuPanel menu;
+    private Island island;
+
+    Island island() {
+        return island;
+    }
+
+    void run(String action) {
+        actions.run(action);
+    }
 
     @Override protected void onServiceConnected() {
         release();
         instance = this;
         wm = getSystemService(WindowManager.class);
         actions = new Actions(this);
-        menu = new MenuPanel(this, wm, actions::run);
+        menu = new MenuPanel(this, wm, a -> {
+            if (Actions.GLANCE.equals(a)) island.showGlance();
+            else actions.run(a);
+        });
         refresh();
+        island = new Island(this, wm);
         if (monitor != null) monitor.onServiceChanged();
     }
 
@@ -71,6 +84,7 @@ public final class NotchService extends AccessibilityService implements NotchVie
     }
 
     @Override public boolean isUsed(Gesture g) {
+        if (g == Gesture.TAP && island != null && island.hasSmall()) return true;
         return !"none".equals(Prefs.action(this, g));
     }
 
@@ -84,7 +98,9 @@ public final class NotchService extends AccessibilityService implements NotchVie
                 .vibrate(VibrationEffect.createPredefined(VibrationEffect.EFFECT_CLICK));
         }
         String action = Prefs.action(this, g);
-        if (Actions.MENU.equals(action)) menu.toggle();
+        if (g == Gesture.TAP && island.hasSmall()) island.expand();
+        else if (Actions.MENU.equals(action)) menu.toggle();
+        else if (Actions.GLANCE.equals(action)) island.showGlance();
         else actions.run(action);
     }
 
@@ -97,6 +113,10 @@ public final class NotchService extends AccessibilityService implements NotchVie
         if (instance != this) return;
         menu.dismiss();
         refresh();
+        if (island != null) {
+            island.close();
+            island.refresh();
+        }
     }
 
     private void removeView() {
@@ -107,6 +127,8 @@ public final class NotchService extends AccessibilityService implements NotchVie
     private void release() {
         if (menu != null) menu.dismiss();
         menu = null;
+        if (island != null) island.release();
+        island = null;
         removeView();
         if (actions != null) actions.release();
         actions = null;

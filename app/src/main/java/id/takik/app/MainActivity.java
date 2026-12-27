@@ -1,5 +1,6 @@
 package id.takik.app;
 
+import android.Manifest;
 import android.app.Activity;
 import android.app.AlertDialog;
 import android.content.Intent;
@@ -58,7 +59,49 @@ public final class MainActivity extends Activity implements NotchService.Monitor
         buildGestures();
         buildMenu();
         buildArea();
+        buildPill();
         buildOptions();
+    }
+
+    private void buildPill() {
+        root.addView(heading("Pill"));
+        root.addView(text("Notifikasi, musik, telepon, dan status charging di sekitar kamera. Saat pill kecil terlihat, "
+            + "ketuk sekali membukanya. Akses notifikasi membuat Takik bisa membaca isi notifikasi, termasuk kode OTP. "
+            + "Isinya tidak disimpan ke penyimpanan, dan Takik tidak punya izin internet.", 15, R.color.muted, false), margins(0, 0, 0, 10));
+        LinearLayout box = column();
+        box.setBackground(card());
+        box.setClipToOutline(true);
+        Switch on = new Switch(this);
+        on.setText("Aktifkan pill");
+        on.setTextSize(16);
+        on.setTextColor(getColor(R.color.text));
+        on.setPadding(dp(18), 0, dp(18), 0);
+        on.setMinHeight(dp(60));
+        on.setChecked(Prefs.of(this).getBoolean(Island.ON, false));
+        on.setOnCheckedChangeListener((v, checked) -> {
+            Prefs.of(this).edit().putBoolean(Island.ON, checked).apply();
+            if (NotchService.instance != null) NotchService.instance.island().watchMedia();
+        });
+        box.addView(on);
+        root.addView(box);
+        Button access = button("Beri akses notifikasi", false);
+        access.setOnClickListener(v -> startActivity(new Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)));
+        root.addView(access);
+        Button perApp = button("Atur tampilan per aplikasi", false);
+        perApp.setOnClickListener(v -> pickApp(a -> {
+            String pkg = a.substring(Actions.APP.length(), a.indexOf('/'));
+            String[] modes = {"Tidak ditampilkan", "Judul saja", "Judul dan isi"};
+            new AlertDialog.Builder(this).setTitle(Actions.shortLabel(this, a))
+                .setSingleChoiceItems(modes, PillListener.mode(this, pkg), (d, i) -> {
+                    Prefs.of(this).edit().putInt("app_" + pkg, i).apply();
+                    d.dismiss();
+                }).setNegativeButton("Batal", null).show();
+        }));
+        root.addView(perApp);
+        Button glance = button("Izinkan kalender dan langkah untuk Glance", false);
+        glance.setOnClickListener(v -> requestPermissions(new String[] {
+            Manifest.permission.READ_CALENDAR, Manifest.permission.ACTIVITY_RECOGNITION}, 1));
+        root.addView(glance);
     }
 
     private void buildSetup() {

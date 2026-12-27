@@ -17,11 +17,12 @@ import java.util.HashSet;
 import java.util.Set;
 
 final class Actions {
-    static final String APP = "app:", MENU = "menu";
+    static final String APP = "app:", MENU = "menu", GLANCE = "glance";
     /** Id, label, dan nama pendek untuk menu, urut sesuai tampilan di daftar pilihan. */
     static final String[][] ALL = {
         {"none", "Tidak ada", ""},
         {MENU, "Menu pintasan", ""},
+        {GLANCE, "Panel Glance", "Glance"},
         {"screenshot", "Screenshot", "Screenshot"},
         {"torch", "Senter", "Senter"},
         {"lock", "Kunci layar", "Kunci layar"},
@@ -95,6 +96,7 @@ final class Actions {
             return c.getDrawable(R.drawable.a_missing);
         }
         switch (action) {
+            case GLANCE: return c.getDrawable(R.drawable.a_notifications);
             case "screenshot": return c.getDrawable(R.drawable.a_screenshot);
             case "torch": return c.getDrawable(R.drawable.a_torch);
             case "lock": return c.getDrawable(R.drawable.a_lock);

@@ -26,6 +26,12 @@ Aksi yang tersedia: menu pintasan, screenshot, senter, kunci layar, menu daya, r
 
 Menu pintasan memuat sampai 12 aksi atau aplikasi. Posisi area sentuh mengikuti kamera dan bisa diatur manual.
 
+## Pill (opsional, mati secara bawaan)
+
+Notifikasi dengan balas langsung, riwayat, kontrol musik, tombol telepon dari notifikasi panggilan, status charging, dan panel Glance.
+Butuh **Akses notifikasi**, yang membuat Takik bisa membaca isi notifikasi termasuk kode OTP. Isinya hanya disimpan di memori.
+Glance meminta izin kalender dan aktivitas fisik kalau kamu menekan tombolnya.
+
 ## Cara memasang
 
 1. Unduh APK dari [halaman rilis](https://github.com/thurzen/takik/releases/latest), lalu pasang. Android mungkin meminta izin memasang aplikasi dari browser.
