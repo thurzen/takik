@@ -15,6 +15,8 @@ import android.content.IntentFilter;
 import android.content.pm.PackageManager;
 import android.database.Cursor;
 import android.graphics.Bitmap;
+import android.graphics.Outline;
+import android.graphics.Typeface;
 import android.graphics.PixelFormat;
 import android.graphics.Rect;
 import android.graphics.drawable.GradientDrawable;
@@ -40,6 +42,7 @@ import android.view.Gravity;
 import android.view.KeyEvent;
 import android.view.MotionEvent;
 import android.view.View;
+import android.view.ViewOutlineProvider;
 import android.view.WindowManager;
 import android.view.inputmethod.EditorInfo;
 import android.view.inputmethod.InputMethodManager;
@@ -60,7 +63,7 @@ import java.util.Locale;
  */
 final class Island {
     static final String ON = "pill";
-    private static final int MATCH = -1, WRAP = -2, BG = 0xFF000000, FG = 0xFFFFFFFF, DIM = 0xFFB0B5AF;
+    private static final int MATCH = -1, WRAP = -2, BG = 0xF5000000, FG = 0xFFFFFFFF, DIM = 0xFF9A9AA0, FILL = 0x24FFFFFF;
     private static final int BANNER_MS = 5000, CHARGE_MS = 3000;
 
     private final NotchService service;
@@ -70,8 +73,9 @@ final class Island {
 
     private View small;
     private FrameLayout big;
-    private LinearLayout card;
-    private Spring spring;
+    private MorphCard card;
+    private Spring spring, smallSpring;
+    private float morph;
     private String shownKey;
     private boolean mediaCard, glanceCard;
     private String charging;
@@ -158,34 +162,58 @@ final class Island {
         else showGlance();
     }
 
+    private int smallWidth() {
+        Rect cut = Prefs.cutout(service);
+        return Math.min(Prefs.screen(service).x, (cut == null ? dp(40) : cut.width()) + dp(150));
+    }
+
+    private int smallTop() {
+        Rect cut = Prefs.cutout(service);
+        return cut == null ? dp(6) : Math.max(0, cut.centerY() - dp(16));
+    }
+
     /** Tampilkan, ubah, atau sembunyikan bentuk kecil. */
     void refresh() {
+        boolean was = small != null;
         removeSmall();
         if (!enabled() || big != null || Prefs.screen(service).x > Prefs.screen(service).y) return;
         if (charging == null && !playing()) return;
-        Rect cut = Prefs.cutout(service);
         LinearLayout row = new LinearLayout(service);
         row.setGravity(Gravity.CENTER_VERTICAL);
-        row.setBackground(round(BG, 100));
-        row.setPadding(dp(8), 0, dp(10), 0);
-        Bitmap art = charging == null ? art() : null;
+        row.setBackground(round(0xFF000000, 100));
+        row.setPadding(dp(6), 0, dp(12), 0);
         ImageView left = new ImageView(service);
+        Bitmap art = charging == null ? art() : null;
         if (art != null) left.setImageBitmap(art);
-        row.addView(left, new LinearLayout.LayoutParams(dp(20), dp(20)));
+        rounded(left, 7);
+        row.addView(left, new LinearLayout.LayoutParams(dp(22), dp(22)));
         row.addView(new View(service), new LinearLayout.LayoutParams(0, 1, 1));
-        row.addView(text(charging != null ? charging : "♪", 12, FG));
-        int w = Math.min(Prefs.screen(service).x, (cut == null ? dp(40) : cut.width()) + dp(150));
-        int h = dp(30);
-        int top = cut == null ? dp(6) : Math.max(0, cut.centerY() - h / 2);
-        WindowManager.LayoutParams lp = window(w, h, WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
+        if (charging != null) {
+            TextView t = text(charging, 12, service.getColor(R.color.pill_accent));
+            t.setFontFeatureSettings("tnum");
+            row.addView(t);
+        } else {
+            row.addView(new Bars(service), new LinearLayout.LayoutParams(dp(20), dp(18)));
+        }
+        WindowManager.LayoutParams lp = window(smallWidth(), dp(32), WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
             | WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE);
         lp.gravity = Gravity.TOP | Gravity.CENTER_HORIZONTAL;
-        lp.y = top;
+        lp.y = smallTop();
         small = row;
         wm.addView(row, lp);
+        if (!was) {
+            smallSpring = new Spring(0, v -> {
+                row.setScaleX(0.6f + 0.4f * v);
+                row.setAlpha(Math.max(0, Math.min(1, v)));
+            });
+            row.setAlpha(0);
+            smallSpring.to(1, 0.75f, null);
+        }
     }
 
     private void removeSmall() {
+        if (smallSpring != null) smallSpring.cancel();
+        smallSpring = null;
         if (small != null) wm.removeViewImmediate(small);
         small = null;
     }
@@ -200,13 +228,28 @@ final class Island {
         if (big != null) {
             spring.to(1, 0.8f, null);
             card.removeAllViews();
-            return card;
+            card.swipeable = true;
+            card.onNext = card.onPrevious = null;
+            MorphCard c = card;
+            // Isi baru masuk halus di kartu yang sama.
+            c.post(() -> {
+                for (int n = 0; n < c.getChildCount(); n++) {
+                    View child = c.getChildAt(n);
+                    child.setAlpha(0);
+                    child.animate().alpha(1).setDuration(150);
+                }
+            });
+            return c;
         }
         removeSmall();
-        card = column();
-        card.setPadding(dp(16), dp(14), dp(16), dp(14));
-        card.setBackground(round(BG, 28));
+        card = new MorphCard(service);
+        card.setPadding(dp(18), dp(16), dp(18), dp(16));
+        GradientDrawable surface = round(BG, 30);
+        surface.setStroke(Math.max(1, dp(1) / 2), 0x33FFFFFF);
+        card.setBackground(surface);
         card.setClickable(true);
+        card.from(smallWidth(), dp(32));
+        card.onDismiss = this::close;
         big = new FrameLayout(service) {
             @Override public boolean dispatchTouchEvent(MotionEvent e) {
                 if (e.getActionMasked() == MotionEvent.ACTION_OUTSIDE) {
@@ -228,19 +271,18 @@ final class Island {
                 | WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL
                 | WindowManager.LayoutParams.FLAG_WATCH_OUTSIDE_TOUCH);
         lp.gravity = Gravity.TOP | Gravity.CENTER_HORIZONTAL;
-        Rect cut = Prefs.cutout(service);
-        lp.y = cut == null ? dp(6) : Math.max(0, cut.top);
+        lp.y = smallTop();
         wm.addView(big, lp);
-        View target = card;
+        MorphCard target = card;
+        morph = 0;
         spring = new Spring(0, v -> {
-            target.setPivotX(target.getWidth() / 2f);
-            target.setPivotY(0);
-            target.setScaleX(0.6f + 0.4f * v);
-            target.setScaleY(0.4f + 0.6f * v);
-            target.setAlpha(Math.max(0, Math.min(1, v * 1.6f)));
+            morph = v;
+            target.setProgress(v);
         });
-        card.setAlpha(0);
-        spring.to(1, 0.8f, null);
+        // Mulai setelah ukuran kartu diketahui.
+        card.post(() -> {
+            if (card == target) spring.to(1, 0.78f, null);
+        });
         return card;
     }
 
@@ -287,6 +329,7 @@ final class Island {
             i.setImageBitmap(art);
             LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(dp(56), dp(56));
             p.setMarginEnd(dp(12));
+            rounded(i, 12);
             top.addView(i, p);
         }
         LinearLayout names = column();
@@ -296,9 +339,11 @@ final class Island {
         c.addView(top);
         MediaController.TransportControls t = player.getTransportControls();
         c.addView(buttons(
-            pill("Sebelumnya", t::skipToPrevious),
-            pill(playing() ? "Jeda" : "Putar", () -> { if (playing()) t.pause(); else t.play(); }),
-            pill("Berikutnya", t::skipToNext)));
+            glyph(Glyph.PREVIOUS, "Sebelumnya", t::skipToPrevious),
+            glyph(playing() ? Glyph.PAUSE : Glyph.PLAY, playing() ? "Jeda" : "Putar", () -> { if (playing()) t.pause(); else t.play(); }),
+            glyph(Glyph.NEXT, "Berikutnya", t::skipToNext)));
+        card.onNext = t::skipToNext;
+        card.onPrevious = t::skipToPrevious;
     }
 
     // ---- Notifikasi dan telepon ----
@@ -395,6 +440,9 @@ final class Island {
             send.run();
             return true;
         });
+        card.swipeable = false;
+        field.setBackground(round(FILL, 20));
+        field.setPadding(dp(16), dp(10), dp(16), dp(10));
         card.addView(field);
         card.addView(buttons(pill("Kirim", send), pill("Batal", this::close)));
         WindowManager.LayoutParams lp = (WindowManager.LayoutParams) big.getLayoutParams();
@@ -430,7 +478,10 @@ final class Island {
         LinearLayout c = open();
         glanceCard = true;
         Date now = new Date();
-        c.addView(text(DateFormat.getTimeFormat(service).format(now), 34, FG));
+        TextView clock = text(DateFormat.getTimeFormat(service).format(now), 44, FG);
+        clock.setFontFeatureSettings("tnum");
+        clock.setLetterSpacing(-0.02f);
+        c.addView(clock);
         String day = new java.text.SimpleDateFormat("EEEE, d MMMM", new Locale("id")).format(now);
         Intent b = service.registerReceiver(null, new IntentFilter(Intent.ACTION_BATTERY_CHANGED));
         c.addView(text(day + (b == null ? "" : " · Baterai " + percent(b) + "%"), 14, DIM));
@@ -492,6 +543,7 @@ final class Island {
 
     private void showHistory() {
         LinearLayout c = open();
+        card.swipeable = false;
         LinearLayout list = column();
         for (StatusBarNotification n : PillListener.history) {
             CharSequence title = n.getNotification().extras.getCharSequence(Notification.EXTRA_TITLE);
@@ -573,19 +625,31 @@ final class Island {
     private TextView pill(CharSequence label, Runnable action) {
         TextView t = line(label, 14, FG);
         t.setGravity(Gravity.CENTER);
-        t.setBackground(round(0xFF262A26, 24));
-        Spring press = new Spring(1, v -> {
-            t.setScaleX(v);
-            t.setScaleY(v);
-        });
-        t.setOnTouchListener((v, e) -> {
-            int a = e.getActionMasked();
-            if (a == MotionEvent.ACTION_DOWN) press.to(0.95f, 1f, null);
-            else if (a == MotionEvent.ACTION_UP || a == MotionEvent.ACTION_CANCEL) press.to(1f, 1f, null);
-            return false;
-        });
+        t.setBackground(round(FILL, 24));
+        t.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
+        Press.on(t);
         t.setOnClickListener(v -> action.run());
         return t;
+    }
+
+    private ImageView glyph(int kind, String label, Runnable action) {
+        ImageView v = new ImageView(service);
+        v.setImageDrawable(new Glyph(kind, dp(kind <= Glyph.PAUSE ? 30 : 26)));
+        v.setScaleType(ImageView.ScaleType.FIT_XY);
+        v.setContentDescription(label);
+        Press.on(v);
+        v.setOnClickListener(x -> action.run());
+        return v;
+    }
+
+    private static void rounded(View v, int radiusDp) {
+        float r = radiusDp * v.getResources().getDisplayMetrics().density;
+        v.setClipToOutline(true);
+        v.setOutlineProvider(new ViewOutlineProvider() {
+            @Override public void getOutline(View view, Outline o) {
+                o.setRoundRect(0, 0, view.getWidth(), view.getHeight(), r);
+            }
+        });
     }
 
     private int dp(int v) {

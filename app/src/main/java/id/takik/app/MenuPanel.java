@@ -28,7 +28,6 @@ import java.util.function.Consumer;
 final class MenuPanel {
     private static final int COLUMNS = 4, MATCH = LinearLayout.LayoutParams.MATCH_PARENT,
         WRAP = LinearLayout.LayoutParams.WRAP_CONTENT;
-    private static final int ANIM_MS = 160;
     /** Jeda supaya panel sudah hilang dari layar sebelum screenshot diambil. */
     private static final int SCREENSHOT_DELAY_MS = 250;
 
@@ -38,6 +37,7 @@ final class MenuPanel {
     private FrameLayout window;
     private LinearLayout panel;
     private boolean closing;
+    private Spring spring;
 
     private final BroadcastReceiver closer = new BroadcastReceiver() {
         @Override public void onReceive(Context c, Intent i) {
@@ -89,16 +89,23 @@ final class MenuPanel {
         if (Build.VERSION.SDK_INT >= 33) service.registerReceiver(closer, f, Context.RECEIVER_NOT_EXPORTED);
         else service.registerReceiver(closer, f);
 
+        View target = panel;
+        spring = new Spring(0, v -> {
+            target.setPivotX(target.getWidth() / 2f);
+            target.setPivotY(0);
+            target.setScaleX(0.85f + 0.15f * v);
+            target.setScaleY(0.85f + 0.15f * v);
+            target.setAlpha(Math.max(0, Math.min(1, v)));
+        });
         panel.setAlpha(0);
-        panel.setTranslationY(-dp(10));
-        panel.animate().alpha(1).translationY(0).setDuration(ANIM_MS);
+        spring.to(1, 0.78f, null);
     }
 
     /** Tutup dengan animasi, lalu jalankan aksi bila ada. */
     private void close(String action) {
         if (window == null || closing) return;
         closing = true;
-        panel.animate().alpha(0).translationY(-dp(10)).setDuration(ANIM_MS).withEndAction(() -> {
+        spring.to(0, 1f, () -> {
             dismiss();
             if (action == null) return;
             if ("screenshot".equals(action)) {
@@ -115,7 +122,7 @@ final class MenuPanel {
         FrameLayout old = window;
         window = null;
         closing = false;
-        panel.animate().cancel();
+        spring.cancel();
         service.unregisterReceiver(closer);
         wm.removeViewImmediate(old);
     }
@@ -174,6 +181,7 @@ final class MenuPanel {
         LinearLayout.LayoutParams tp = new LinearLayout.LayoutParams(MATCH, WRAP);
         tp.topMargin = dp(6);
         c.addView(t, tp);
+        Press.on(c);
         c.setOnClickListener(v -> close(action));
         return c;
     }

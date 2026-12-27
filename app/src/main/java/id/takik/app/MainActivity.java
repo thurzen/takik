@@ -445,6 +445,7 @@ public final class MainActivity extends Activity implements NotchService.Monitor
         } else {
             b.setBackground(ripple(null));
         }
+        Press.on(b);
         return b;
     }
 

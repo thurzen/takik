@@ -6,4 +6,5 @@
     <color name="line">#DDE0D7</color>
     <color name="accent">#17663F</color>
     <color name="on_accent">#FFFFFF</color>
+    <color name="pill_accent">#86D6A6</color>
 </resources>

@@ -1,5 +1,6 @@
 package id.takik.app;
 
+import android.animation.ValueAnimator;
 import android.view.Choreographer;
 
 /** Pegas kecil tanpa pustaka. Nilainya bisa dibelokkan di tengah jalan tanpa loncat. */
@@ -22,10 +23,29 @@ final class Spring implements Choreographer.FrameCallback {
         target = t;
         damping = ratio;
         end = whenDone;
+        // Animasi dimatikan di setelan HP: langsung ke tujuan.
+        if (!ValueAnimator.areAnimatorsEnabled()) {
+            snap(t);
+            if (whenDone != null) whenDone.run();
+            return;
+        }
         if (running) return;
         running = true;
         last = 0;
         Choreographer.getInstance().postFrameCallback(this);
+    }
+
+    /** Ikut jari 1:1, tanpa pegas. */
+    void snap(float v) {
+        cancel();
+        value = target = v;
+        velocity = 0;
+        frame.on(v);
+    }
+
+    /** Kecepatan jari saat dilepas, dalam satuan nilai per detik. */
+    void velocity(float v) {
+        velocity = v;
     }
 
     void cancel() {
