@@ -9,6 +9,7 @@ import android.view.View;
 import android.view.ViewConfiguration;
 import android.view.ViewOutlineProvider;
 import android.widget.LinearLayout;
+import java.util.function.Consumer;
 
 /**
  * Kartu yang tumbuh dari bentuk pill dan bisa digeser: ke atas menutup, ke samping ganti lagu.
@@ -23,6 +24,7 @@ final class MorphCard extends LinearLayout {
     private final Spring height, x, y;
 
     Runnable onDismiss, onPrevious, onNext;
+    Consumer<Boolean> onMoving;
     /** Dimatikan saat isi bisa digulir atau sedang diketik. */
     boolean swipeable = true;
 
@@ -111,6 +113,7 @@ final class MorphCard extends LinearLayout {
                 break;
             case MotionEvent.ACTION_MOVE:
                 if (Math.hypot(dx, dy) <= slop) break;
+                if (onMoving != null) onMoving.accept(true);
                 if (Math.abs(getTranslationX()) < 1 && Math.abs(getTranslationY()) < 1) sideways = Math.abs(dx) > Math.abs(dy);
                 if (sideways) x.snap(rubber(dx, getWidth()) / density);
                 else y.snap((dy < 0 ? dy : rubber(dy, getHeight())) / density);
@@ -133,7 +136,8 @@ final class MorphCard extends LinearLayout {
         x.velocity(velocityX / density);
         y.velocity(velocityY / density);
         x.to(0, 0.8f, null);
-        y.to(0, 0.8f, null);
+        y.to(0, 0.8f, () -> moved());
+        if (sideways) x.to(0, 0.8f, () -> moved());
         if (!up) return;
         if (sideways) {
             if (onNext == null || Math.abs(dx) < getWidth() * 0.3f && Math.abs(velocityX) < flick) return;
@@ -143,6 +147,10 @@ final class MorphCard extends LinearLayout {
             performHapticFeedback(HapticFeedbackConstants.CONTEXT_CLICK);
             if (onDismiss != null) onDismiss.run();
         }
+    }
+
+    private void moved() {
+        if (onMoving != null) onMoving.accept(false);
     }
 
     private static float rubber(float d, float size) {

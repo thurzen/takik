@@ -2,6 +2,7 @@ package id.takik.app;
 
 import android.Manifest;
 import android.app.ActivityOptions;
+import android.app.Dialog;
 import android.app.KeyguardManager;
 import android.app.Notification;
 import android.app.PendingIntent;
@@ -42,12 +43,13 @@ import android.view.Gravity;
 import android.view.KeyEvent;
 import android.view.MotionEvent;
 import android.view.View;
+import android.view.ViewGroup;
+import android.view.Window;
 import android.view.ViewOutlineProvider;
 import android.view.WindowManager;
 import android.view.inputmethod.EditorInfo;
 import android.view.inputmethod.InputMethodManager;
 import android.widget.EditText;
-import android.widget.FrameLayout;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
@@ -63,7 +65,7 @@ import java.util.Locale;
  */
 final class Island {
     static final String ON = "pill";
-    private static final int MATCH = -1, WRAP = -2, BG = 0xF5000000, FG = 0xFFFFFFFF, DIM = 0xFF9A9AA0, FILL = 0x24FFFFFF;
+    private static final int MATCH = -1, WRAP = -2, BG = 0xF5000000, FG = 0xFFFFFFFF, DIM = 0xFFC4C4CA, FILL = 0x24FFFFFF;
     private static final int BANNER_MS = 5000, CHARGE_MS = 3000;
 
     private final NotchService service;
@@ -72,7 +74,9 @@ final class Island {
     private final Runnable collapse = this::close;
 
     private View small;
-    private FrameLayout big;
+    private Dialog big;
+    private GlassSurface surface;
+    private Spring frost;
     private MorphCard card;
     private Spring spring, smallSpring;
     private float morph;
@@ -226,7 +230,7 @@ final class Island {
         mediaCard = glanceCard = false;
         shownKey = null;
         if (big != null) {
-            spring.to(1, 0.8f, null);
+            spring.to(1, 0.8f, () -> frost(true));
             card.removeAllViews();
             card.swipeable = true;
             card.onNext = card.onPrevious = null;
@@ -244,13 +248,15 @@ final class Island {
         removeSmall();
         card = new MorphCard(service);
         card.setPadding(dp(18), dp(16), dp(18), dp(16));
-        GradientDrawable surface = round(BG, 30);
-        surface.setStroke(Math.max(1, dp(1) / 2), 0x33FFFFFF);
+        surface = new GlassSurface(dp(30), service.getResources().getDisplayMetrics().density);
         card.setBackground(surface);
         card.setClickable(true);
         card.from(smallWidth(), dp(32));
         card.onDismiss = this::close;
-        big = new FrameLayout(service) {
+        // Blur mengikuti kotak jendela, jadi dimatikan selama kartu digeser.
+        card.onMoving = moving -> frost(!moving);
+        // Dialog, bukan View biasa, karena blur latar hanya tersedia untuk Window.
+        big = new Dialog(service, R.style.Glass) {
             @Override public boolean dispatchTouchEvent(MotionEvent e) {
                 if (e.getActionMasked() == MotionEvent.ACTION_OUTSIDE) {
                     close();
@@ -265,14 +271,25 @@ final class Island {
                 return true;
             }
         };
-        big.addView(card, new FrameLayout.LayoutParams(MATCH, WRAP));
-        WindowManager.LayoutParams lp = window(Math.min(Prefs.screen(service).x - dp(16), dp(400)), WRAP,
+        int width = Math.min(Prefs.screen(service).x - dp(16), dp(400));
+        big.setContentView(card, new ViewGroup.LayoutParams(width, WRAP));
+        Window w = big.getWindow();
+        WindowManager.LayoutParams lp = window(width, WRAP,
             WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
                 | WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL
-                | WindowManager.LayoutParams.FLAG_WATCH_OUTSIDE_TOUCH);
+                | WindowManager.LayoutParams.FLAG_WATCH_OUTSIDE_TOUCH
+                | WindowManager.LayoutParams.FLAG_HARDWARE_ACCELERATED);
         lp.gravity = Gravity.TOP | Gravity.CENTER_HORIZONTAL;
         lp.y = smallTop();
-        wm.addView(big, lp);
+        w.setAttributes(lp);
+        // Bentuk blur mengambil sudut dari latar jendela.
+        w.setBackgroundDrawable(round(0x00000000, 30));
+        w.getDecorView().setPadding(0, 0, 0, 0);
+        big.show();
+        frost = new Spring(0, v -> {
+            surface.setFrost(v);
+            if (Build.VERSION.SDK_INT >= 31) w.setBackgroundBlurRadius(Math.round(Math.max(0, v) * dp(32)));
+        });
         MorphCard target = card;
         morph = 0;
         spring = new Spring(0, v -> {
@@ -281,7 +298,7 @@ final class Island {
         });
         // Mulai setelah ukuran kartu diketahui.
         card.post(() -> {
-            if (card == target) spring.to(1, 0.78f, null);
+            if (card == target) spring.to(1, 0.78f, () -> frost(true));
         });
         return card;
     }
@@ -291,6 +308,7 @@ final class Island {
         if (big == null) return;
         mediaCard = glanceCard = false;
         shownKey = null;
+        frost.snap(0);
         spring.to(0, 1f, () -> {
             closeNow();
             refresh();
@@ -300,7 +318,8 @@ final class Island {
     private void closeNow() {
         if (big == null) return;
         spring.cancel();
-        wm.removeViewImmediate(big);
+        frost.cancel();
+        big.dismiss();
         big = null;
         card = null;
         mediaCard = glanceCard = false;
@@ -308,6 +327,13 @@ final class Island {
     }
 
     // ---- Musik ----
+
+    /** Nyalakan kaca buram bila HP mendukung; bisa mati saat hemat baterai. */
+    private void frost(boolean on) {
+        if (frost == null || big == null) return;
+        boolean can = Build.VERSION.SDK_INT >= 31 && wm.isCrossWindowBlurEnabled();
+        frost.to(on && can ? 1 : 0, 1f, null);
+    }
 
     private Bitmap art() {
         MediaMetadata m = player == null ? null : player.getMetadata();
@@ -445,9 +471,7 @@ final class Island {
         field.setPadding(dp(16), dp(10), dp(16), dp(10));
         card.addView(field);
         card.addView(buttons(pill("Kirim", send), pill("Batal", this::close)));
-        WindowManager.LayoutParams lp = (WindowManager.LayoutParams) big.getLayoutParams();
-        lp.flags &= ~WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE;
-        wm.updateViewLayout(big, lp);
+        big.getWindow().clearFlags(WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE);
         field.requestFocus();
         field.postDelayed(() -> service.getSystemService(InputMethodManager.class)
             .showSoftInput(field, InputMethodManager.SHOW_IMPLICIT), 200);
